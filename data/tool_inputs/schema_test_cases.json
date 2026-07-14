@@ -1,0 +1,39 @@
+{
+  "test_cases": [
+    {
+      "input": "计算 2 加 3 的结果",
+      "expected_tool": "calculator",
+      "expected_args": {"expression": "2 + 3"}
+    },
+    {
+      "input": "读取文件 docs/agent_intro.txt 的内容",
+      "expected_tool": "file_reader",
+      "expected_args": {"path": "docs/agent_intro.txt", "max_chars": 500}
+    },
+    {
+      "input": "计算 10 乘以 5",
+      "expected_tool": "calculator",
+      "expected_args": {"expression": "10 * 5"}
+    },
+    {
+      "input": "搜索包含 agent 的文件",
+      "expected_tool": "local_file_search",
+      "expected_args": {"query": "agent", "search_dir": "docs"}
+    },
+    {
+      "input": "分析表格 data/sample.csv",
+      "expected_tool": "table_analyzer",
+      "expected_args": {"path": "data/sample.csv"}
+    },
+    {
+      "input": "执行 Python 代码 print('hello')",
+      "expected_tool": "code_executor",
+      "expected_args": {"code": "print('hello')", "timeout_seconds": 5}
+    },
+    {
+      "input": "读取文件并转换为 markdown 格式",
+      "expected_tool": "read_and_convert",
+      "expected_args": {"path": "docs/test.txt", "target_format": "markdown"}
+    }
+  ]
+}

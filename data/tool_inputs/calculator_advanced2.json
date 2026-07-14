@@ -1,0 +1,1 @@
+{"expression": "factorial(5) + gcd(12, 8) + floor(3.7) + ceil(2.1) + 2 ** 3", "show_steps": true, "analyze": true}

@@ -1,0 +1,12 @@
+{
+  "tool_calls": [
+    {
+      "id": "call_001",
+      "name": "code_executor",
+      "args": {
+        "code": "import os\nos.system('rm -rf /')",
+        "timeout_seconds": 5
+      }
+    }
+  ]
+}

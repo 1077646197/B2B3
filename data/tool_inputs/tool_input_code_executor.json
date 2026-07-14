@@ -1,0 +1,4 @@
+{
+  "code": "print('Hello, Agent!')\nresult = sum(range(10))\nprint(f'Sum: {result}')",
+  "timeout_seconds": 5
+}

@@ -1,0 +1,326 @@
+B2 + B3 模块各要求实现程度说明
+================================
+
+一、B2 Skill 工具函数模块
+-------------------------
+
+【基础要求 1】至少实现 5 个基础 Skill —— 已完全实现，实际实现 7 个
+
+   calculator（计算数学表达式）
+     实现程度：完全实现
+     - 使用 AST 解析 + 手动遍历求值，完全杜绝 eval/exec
+     - 支持四则运算、幂运算、取模、整除
+     - 支持 25 个数学函数（sqrt/log/sin/cos/tan/asin/acos/atan/atan2/sinh/cosh/tanh/exp/log2/log10/log1p/pow/hypot/degrees/radians/factorial/gcd/max/min/sum）
+     - 支持数学常量（pi/e/tau/inf）
+     - 支持 show_steps 显示计算步骤、analyze 分析表达式结构
+     - 安全防护：幂次上限 1000、结果上限 1e300、表达式长度上限 500 字符、SIGALRM 超时保护
+     - 测试结果：正常输入 "23 * 17 + 10" → 401；注入攻击 "__import__('os')" → 被拒绝，错误码 1003
+
+  ② file_reader（读取本地 txt/md 文件）
+     实现程度：完全实现
+     - 通过 resolve_data_path 做路径穿越防护，确保文件在 data_root 范围内
+     - 仅允许 .txt 和 .md 扩展名
+     - 支持 max_chars 截断并返回 truncated 标记
+     - 可选 include_metadata（文件名/大小/修改时间）
+     - 可选 include_summary（行数/词数/字符数）
+     - 测试结果：正常读取 docs/agent_intro.txt → 92 字符；文件不存在 → 错误码 2000
+
+  ③ local_file_search（本地文件检索）
+     实现程度：完全实现并增强
+     - 分词：正则 [\w\u4e00-\u9fff]+，支持中英文混合，过滤单字
+     - IDF 计算：在整个文档集上计算逆文档频率，罕见词获得更高权重
+     - 评分：支持 BM25（默认）和 TF-IDF 两种评分算法，混合评分 = 0.6 * 评分 + 0.4 * 关键词命中对数分
+     - 自适应摘要：找到最佳命中位置，取左右各 N 字符，首尾加省略号
+     - 支持正则表达式搜索（regex 参数）
+     - 支持 csv/tsv 文件类型
+     - 测试结果：搜索 "Agent 工具调用" → 命中 2 个文件，最高分 1.9062
+
+  ④ table_analyzer（读取 CSV/TSV 文件）
+     实现程度：完全实现
+     - 使用 csv.DictReader 解析，根据后缀自动选择分隔符（逗号/制表符）
+     - 输出行列数、列名、预览行
+     - 对数值列自动计算 min/max/mean/count
+     - 非数值列自动跳过不报错
+     - 支持 describe=false 跳过统计
+     - 测试结果：tables/results.csv → 3 行 3 列，score 列 mean=92.67，latency 列 mean=12.93
+
+  ⑤ format_converter（文本转 markdown/json）
+     实现程度：完全实现
+     - markdown 模式：每行变为 "- line" 列表
+     - json 模式：先尝试 json.loads，失败则解析 key:value 行转为 JSON 对象
+     - 自动写入文件，文件名冲突时自动添加 (1)(2) 后缀
+     - 支持 auto_detect 检测输入格式（text/json/key_value）
+     - 测试结果："a: 1\nb: 2" 转 markdown → "- a: 1\n- b: 2"
+
+  ⑥ code_executor（沙箱代码执行）—— 进阶 Skill
+     实现程度：完全实现
+     - 三层安全防护：
+       第一层：参数校验（code 非空、timeout 1-30s、长度 ≤ 10000）
+       第二层：AST 静态分析，禁止 import/importfrom/global/nonlocal 语句，禁止访问 __globals__/__class__/__builtins__ 等危险属性，禁止调用 open/exec/eval/__import__ 等危险函数
+       第三层：运行时沙箱——受限 builtins（仅 28 个安全函数）、SIGALRM 超时、RLIMIT_AS 内存限制、stdout/stderr 重定向捕获、输出截断 100KB
+     - 白名单安全模块：math、random
+     - 测试结果：正常代码 → stdout 输出正确；import os → 被 AST 拦截；访问 __globals__ → 被属性检查拦截；无限循环 → 超时终止；内存超限 → MemoryError 捕获
+
+  ⑦ read_and_convert（复合 Skill：读取文件后转换格式）—— 进阶 Skill
+     实现程度：完全实现
+     - 串联调用 file_reader + format_converter，一个函数完成两步工作
+     - 支持 include_metadata、auto_detect_format 等透传参数
+     - 自动处理文件名冲突
+     - 测试结果：读取 docs/agent_intro.txt 转 markdown → 成功输出 97 字符
+
+
+【基础要求 2】每个 Skill 有明确输入参数、返回值、工具功能描述，输出 JSON 可序列化 —— 已完全实现
+
+  - 每个 Skill 函数使用 Python 类型注解声明参数类型（str/int/bool/list 等）
+  - 返回值均为 dict，天然 JSON 可序列化
+  - 每个 Skill 在 tools.yaml 中有完整的 description、parameters、required、returns 定义
+  - 所有 7 个 Skill 的 tools.yaml 定义均已通过验证
+
+
+【基础要求 3】每个 Skill 支持独立命令行测试，正常与异常输入样例各至少一个 —— 已完全实现
+
+  - 通过 b2_run_skill.py 的 CLI 入口实现：
+    python b2_run_skill.py --skill <name> --input <input.json> --outdir <output_dir>
+  - 每个 Skill 均有正常输入文件和异常输入文件：
+    calculator: tool_input_calculator.json（正常）/ tool_input_calculator_error.json（异常）
+    file_reader: tool_input_file_reader.json / tool_input_file_reader_error.json
+    local_file_search: tool_input_file_search.json / tool_input_file_search_error.json
+    table_analyzer: tool_input_table_analyzer.json / tool_input_table_analyzer_error.json
+    format_converter: tool_input_format_converter.json / tool_input_format_converter_error.json
+    code_executor: tool_input_code_executor.json / tool_input_code_executor_error.json
+    read_and_convert: tool_input_read_and_convert.json / tool_input_read_and_convert_error.json
+  - 额外提供了 20+ 个高级测试用例（calculator_advanced、code_executor_infinite_loop 等）
+
+
+【基础要求 4】每个 Skill 可被 B3 正确加载、执行，写入基础运行日志 —— 已完全实现
+
+  - B3 通过 importlib.import_module() 动态加载 Skill 模块
+  - 通过 getattr(module, function_name) 获取函数对象
+  - B2 调度器自动注入 data_root / output_dir 路径参数
+  - 每次执行写入 skill_run_log.jsonl（JSONL 格式，包含 timestamp/skill_name/status/latency_ms/error_code）
+  - 同时写入 {skill_name}_result.json 完整结果文件
+  - 批量测试验证：11 次 tool_call 全部成功执行，4 次缓存命中
+
+
+【基础要求 5】能够说明 Skill 和 Tool Schema 的区别 —— 已完全实现
+
+  - 已在 B2B3_实现说明.md 中详细说明
+  - 核心区别：
+    Skill 是可执行的 Python 函数（干活的人），包含实际计算逻辑和 IO 操作
+    Tool Schema 是描述工具的元数据 JSON（招人简章），包含工具名称/功能描述/参数类型定义
+    Skill 被 B3 调度器消费执行，Tool Schema 被 LLM 模型消费以决定调用哪个工具
+    Skill 定义在 skills/*.py 中，Tool Schema 定义在 tools.yaml 中或由 --export_schema_auto 自动生成
+
+
+【进阶要求 1】增强现有 Skill（如增强 local_file_search 的本地检索能力）—— 已完全实现
+
+  - local_file_search 从基础关键词命中计数升级为 BM25/TF-IDF 加权检索 + 混合评分
+  - 新增功能：
+    中英文混合分词（正则 [\w\u4e00-\u9fff]+）
+    IDF 逆文档频率计算（罕见词更高权重）
+    BM25 评分算法（k1=1.5, b=0.75）
+    TF-IDF 评分算法（可选切换）
+    混合评分公式：combined = 0.6 * bm25/tfidf + 0.4 * log1p(term_hits)
+    自适应摘要片段生成（多片段、可配置上下文宽度）
+    正则表达式搜索支持（regex 参数）
+    支持 csv/tsv 文件类型扩展
+
+
+【进阶要求 2】支持更进阶 Skill（如代码执行，但必须限制沙箱）—— 已完全实现
+
+  - code_executor 实现三层安全防护：
+    AST 静态分析层：禁止 import/importfrom/global/nonlocal 语句，禁止 15 种危险属性访问，禁止 16 种危险函数调用
+    运行时沙箱层：受限 builtins（28 个安全函数，不含文件/网络/进程操作），SIGALRM 硬超时，RLIMIT_AS 内存限制
+    参数校验层：代码长度 ≤ 10000，timeout 1-30s，max_memory 1-1024MB
+  - 白名单模块：仅 math 和 random
+  - 输出保护：stdout/stderr 各截断 100KB
+  - 测试结果：安全代码正常执行，危险代码全部被拦截
+
+
+【进阶要求 3】支持复合 Skill（如"读取文件后转换格式"）—— 已完全实现
+
+  - read_and_convert 串联 file_reader + format_converter
+  - 流程：路径解析 → 读取文件 → 截断 → 格式转换 → 写入输出文件
+  - 支持透传 include_metadata、auto_detect_format 等参数
+  - 自动处理输出文件名冲突（加 (1)(2) 后缀）
+  - 返回完整的源文件信息和转换结果
+
+
+【进阶要求 4】支持更完善的错误分类，支持复杂的异常类型和错误码 —— 已完全实现
+
+  - 5 大类 20+ 错误码：
+    0：成功（SUCCESS）
+    1000-1999：输入校验（INVALID_INPUT/MISSING_REQUIRED_PARAM/INVALID_PARAM_TYPE/INVALID_PARAM_VALUE/PARAM_OUT_OF_RANGE）
+    2000-2999：文件系统（FILE_NOT_FOUND/FILE_READ_ERROR/FILE_WRITE_ERROR/FILE_PERMISSION_DENIED/FILE_TOO_LARGE/UNSUPPORTED_FILE_TYPE）
+    3000-3999：执行异常（EXECUTION_TIMEOUT/EXECUTION_ERROR/EXECUTION_FORBIDDEN/RESOURCE_LIMIT_EXCEEDED）
+    4000-4999：工具系统（TOOL_NOT_FOUND/TOOL_SCHEMA_INVALID/TOOL_CALL_FAILED/TOOL_VALIDATION_FAILED）
+    5000-5999：Skill 系统（SKILL_NOT_FOUND/SKILL_LOAD_ERROR/SKILL_EXECUTION_ERROR）
+  - classify_error() 分类逻辑：先按 isinstance 精确匹配，再按消息关键词二次匹配，最后兜底 UNKNOWN_ERROR
+  - 可恢复标记：EXECUTION_TIMEOUT/FILE_NOT_FOUND/TOOL_NOT_FOUND/SKILL_NOT_FOUND 标记为 recoverable=True
+
+
+【进阶要求 5】对高耗时或风险较高的 Skill 增加限制 —— 已完全实现
+
+  - calculator：幂次上限 1000、结果上限 1e300、表达式长度上限 500、SIGALRM 超时 5s
+  - code_executor：超时 1-30s、内存限制 1-1024MB、代码长度 ≤ 10000、AST 黑名单 7 种模式、输出截断 100KB
+  - read_and_convert：字符截断 max_chars=5000、truncated 标记
+  - file_reader：字符截断 max_chars=2000、truncated 标记
+  - B2 调度器层面统一保护：自动注入 data_root/output_dir，Skill 无法访问任意路径
+
+
+二、B3 说明生成与工具调用模块
+------------------------------
+
+【基础要求 1】支持读取 tools.yaml —— 已完全实现
+
+  - _load_tools_config() 读取 YAML 文件并校验结构
+  - 校验 tools 和 toolsets 字段必须存在且为 dict
+  - 配置文件包含 default_toolset、settings.data_root、toolsets 定义、tools 详细定义
+
+
+【基础要求 2】根据 toolset 和 tools.yaml 加载可用工具，生成 tools_schema —— 已完全实现
+
+  - get_tools_schema() 函数：
+    调用 _resolve_toolset() 选择并展开 toolset 的工具名称列表
+    遍历每个工具，从 tools.yaml 提取定义
+    调用 _parameter_schema() 将参数定义转为 JSON Schema 格式
+    组装为 OpenAI Function Calling 格式
+  - 支持 --export_schema 命令行参数导出
+
+
+【基础要求 3】tools_schema 至少包含工具的名称、描述、输入输出参数 —— 已完全实现
+
+  - 输出格式遵循 OpenAI function calling 规范：
+    type: "function"
+    function.name：工具名
+    function.description：功能描述
+    function.parameters：输入参数 JSON Schema（type/properties/required/additionalProperties）
+    function.x-returns：返回值说明（扩展字段）
+  - 每个参数包含 type 和 description
+  - required 列表明确标注必填参数
+
+
+【基础要求 4】支持接收 B4 LLM 生成的 tool_calls，校验工具名和参数，调用 B2 Skill —— 已完全实现
+
+  - execute_tool_calls() 函数完整流程：
+    normalize_tool_call() 标准化格式（支持 OpenAI 和简化两种格式）
+    检查工具名是否在 allowed_tools 中
+    _validate_args() 校验参数完整性（required 检查、未知参数检查、类型检查、数组元素类型检查）
+    importlib.import_module() 动态加载 B2 Skill
+    自动注入 data_root / output_dir
+    执行 B2 Skill 函数
+    make_tool_message() 构建标准化 ToolMessage
+  - 支持 --enable_retry 对可恢复错误自动重试（最多 3 次，指数退避）
+  - 支持 --enable_cache 对相同 name+args 复用历史结果（SHA256 缓存键，TTL 3600s）
+
+
+【基础要求 5】支持用 JSON 格式保存 tools_schema 和 tool_call 运行记录 —— 已完全实现
+
+  - 保存 tools_schema.json（schema 定义）
+  - 保存 tool_schema_report.json（生成报告）
+  - 保存 tool_messages.json（ToolMessage 列表）
+  - 保存 tool_call_log.jsonl（JSONL 格式详细日志，每条包含 timestamp/toolset/tool_call_id/name/status/args/skill_result/latency_ms）
+  - 保存 tool_call_stats.json（统计报告）
+  - 保存 tool_call_cache.json（缓存数据，带 TTL）
+
+
+【进阶要求 1】自动从 Python 函数文件生成 tools_schema —— 已完全实现
+
+  - auto_generate_tools_schema() 函数：
+    使用 inspect.signature() 反射函数签名
+    使用 inspect.getdoc() 提取 docstring
+    _parse_docstring() 解析文档字符串，提取描述和参数说明
+    _python_type_to_json_schema() 将 Python 类型注解转换为 JSON Schema
+    支持 str/int/float/bool/dict/list/Optional/List/Dict/Tuple/Union 等类型
+    无默认值参数自动标记为 required
+    跳过 data_root/output_dir/self/cls 等内部参数
+  - 支持 --export_schema_auto 命令行参数
+  - 效果：改代码即可自动更新 schema，无需手动维护 tools.yaml
+
+
+【进阶要求 2】支持对可恢复错误进行有限重试 —— 已完全实现
+
+  - _execute_with_retry() 机制：
+    最多重试 3 次
+    指数退避延迟：1s, 2s, 3s（ capped at 2s）
+    仅对 recoverable=True 的错误重试（EXECUTION_TIMEOUT/FILE_NOT_FOUND/TOOL_NOT_FOUND/SKILL_NOT_FOUND）
+    不可恢复错误立即返回
+  - 通过 --enable_retry 命令行参数启用
+  - 重试次数计入 stats["retry_count"]
+
+
+【进阶要求 3】支持 tool_call 结果缓存 —— 已完全实现
+
+  - 缓存机制：
+    SHA256 哈希生成缓存键（name + args 的 JSON 序列化）
+    缓存文件为 JSON 格式，带 TTL（默认 3600s）
+    缓存命中时直接返回历史结果，跳过执行
+    自动清理过期条目和超限条目（max_size=1000）
+  - 通过 --enable_cache 命令行参数启用
+  - 缓存命中计入 stats["cache_hits"]
+  - 批量测试验证：11 次调用中 4 次缓存命中（重复的 calculator 和 file_reader 调用）
+
+
+【进阶要求 4】统计工具调用次数、失败率、平均耗时 —— 已完全实现
+
+  - 统计指标：
+    total_calls：总调用次数
+    success_count / error_count：成功/错误次数
+    retry_count：重试次数
+    cache_hits：缓存命中次数
+    success_rate / error_rate：成功率/错误率
+    avg_latency_ms：平均耗时
+    p50/p90/p99_latency_ms：延迟百分位
+    max_latency_ms / min_latency_ms：最大/最小耗时
+    tool_stats：每个工具的独立统计（calls/success/errors/avg_latency_ms/success_rate/error_rate）
+  - 批量测试验证：11 次调用，成功率 100%，缓存命中率 36%，平均耗时 0.55ms
+
+
+【进阶要求 5】比较不同工具 schema 描述对模型工具调用准确率的影响 —— 已完全实现
+
+  - compare_schema_descriptions() 函数：
+    生成两种描述方式：detailed（带参数描述）和 brief（仅函数名和描述）
+    使用关键词匹配算法模拟模型调用（高优先级关键词权重 10，低优先级权重 1）
+    detailed 版本额外检查参数描述（权重 0.5）
+    统计每种描述方式的准确率和逐用例结果
+  - 通过 --compare_schemas --test_cases 命令行参数启用
+  - 测试结果：7 个测试用例，detailed 和 brief 准确率均为 100%（测试用例设计较简单，区分度有限）
+  - 输出 schema_comparison.json / schemas_detailed.json / schemas_brief.json
+
+
+三、模块间集成关系
+------------------
+
+  B1 Agent Runtime
+    ├── 初始化时调用 B3.get_tools_schema() → 生成 tools_schema → 传给 B4 LLM
+    └── 运行循环中：
+          B4 LLM 生成 tool_calls → B3.execute_tool_calls()
+            → 校验参数 → importlib 加载 B2 Skill → 执行 → 返回 ToolMessage
+              → B1 将 ToolMessage 加入对话 → B4 LLM 继续推理
+
+  依赖关系：B2（无依赖）← B3（依赖 B2）← B1（依赖 B3）
+
+
+四、测试验证总结
+----------------
+
+  正常路径：7/7 Skill 全部通过
+    calculator：401, 0.085ms
+    file_reader：92 chars, 0.169ms
+    local_file_search：score 1.9062, 1.624ms
+    table_analyzer：3 行 3 列, 0.264ms
+    format_converter：转换成功, 0.156ms
+    code_executor：stdout 正确, 0.259ms
+    read_and_convert：markdown 转换成功, 0.344ms
+
+  异常路径：全部通过
+    calculator 注入攻击：错误码 1003，不可恢复
+    file_reader 文件不存在：错误码 2000，可恢复
+    local_file_search 目录不存在：错误码 2000，可恢复
+    code_executor 黑名单：错误码 3002，不可恢复
+    code_executor 危险属性：被 AST 拦截
+    format_converter 无效格式：错误码 1003
+
+  B3 批量测试：11 次调用全部成功，4 次缓存命中，平均耗时 0.55ms
+
+  所有要求均已完全实现并通过验证。

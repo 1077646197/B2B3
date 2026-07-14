@@ -1,0 +1,14 @@
+{
+  "tool_calls": [
+    {
+      "id": "call_001",
+      "name": "read_and_convert",
+      "args": {
+        "path": "docs/agent_intro.txt",
+        "target_format": "markdown",
+        "max_chars": 2000,
+        "output_filename": "agent_intro_converted"
+      }
+    }
+  ]
+}

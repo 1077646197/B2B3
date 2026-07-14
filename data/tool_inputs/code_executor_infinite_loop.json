@@ -1,0 +1,1 @@
+{"code": "x = 0\nfor i in range(10**8):\n    x += 1", "timeout_seconds": 2}

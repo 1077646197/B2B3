@@ -1,0 +1,9 @@
+{
+  "tool_calls": [
+    {
+      "id": "call_001",
+      "name": "file_reader",
+      "args": {"path": "docs/missing.txt", "max_chars": 2000}
+    }
+  ]
+}

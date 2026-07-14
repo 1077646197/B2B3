@@ -1,0 +1,159 @@
+## B2: Skill工具函数模块
+### 环境配置
+1. 代码路径：`/root/siton-pub/assignment_B/agent/code/b2_run_skill.py`
+
+### 输入格式
+个人演示通过JSON文件读取输入，团队演示模式下由B3模块直接调用。JSON格式示例：
+- 文件读取工具输入 `tool_input_file_reader.json`：
+```json
+{   "path": "docs/agent_intro.txt",   "max_chars": 2000 }
+```
+- 计算器工具输入 `tool_input_calculator.json`：
+```json
+{   "expression": "23 * 17 + 9" }
+```
+
+### 实训基础要求
+可在现有代码引导下完全实现：
+1. 至少实现5个基础Skill，推荐实现方向：
+    - `calculator`：计算数学表达式
+    - `file_reader`：读取本地txt / md文件
+    - `local_file_search`：在本地目录中搜索相关文件，返回文件路径、命中片段和匹配分数
+    - `table_analyzer`：读取本地 CSV / TSV 文件，输出表格基本信息和统计摘要
+    - `format_converter`：将文本转换为markdown或json，并生成文件
+2. 每个Skill必须有明确输入参数、返回值、工具功能描述，输出必须支持JSON序列化
+3. 每个Skill必须支持独立命令行测试，正常输入与异常输入样例至少各提供1个
+4. 每个Skill必须可被B3正确加载、执行，并写入基础运行日志
+5. 能够说明Skill和Tool Schema的区别
+
+### 处理流程
+1. 读取输入JSON加载对应Python函数，或直接被B3模块调用
+2. 执行Skill函数
+3. 捕获执行异常
+4. 向B3返回格式化结果
+5. 将函数运行状态与结果写入JSON文件保存
+
+### 代码运行命令
+1. 创建并激活Python 3.10环境
+```bash
+conda create -n your_env python=3.10 -y
+conda activate your_env 
+```
+2. 安装全部依赖
+```bash
+cd agent
+pip install -r requirements.txt
+```
+3. 执行命令（进入代码目录后运行，`--input` 可替换为自定义路径）
+```bash
+cd agent/code
+python b2_run_skill.py  --skill calculator \
+--input ../data/tool_inputs/tool_input_calculator.json \
+--outdir ../outputs/B2_skills
+```
+4. 运行结束后，`/outputs/B2_skills` 目录会生成记录函数运行过程与结果的JSON文件
+
+### 代码运行图例
+B2 calculator Skill输出文件：生成包含计算结果、执行状态、耗时等信息的结构化JSON结果文件。
+
+### 实训进阶要求
+需自主学习并修改代码实现：
+1. 增强现有Skill能力，例如提升`local_file_search`的本地检索精度与召回能力
+2. 支持进阶Skill，例如沙箱受限的代码执行工具
+3. 支持复合Skill，例如“读取文件后自动转换格式”的串联工具
+4. 支持完善的错误分类体系，覆盖复杂异常类型与对应错误码
+5. 对高耗时、高风险的Skill增加执行超时、权限限制等防护
+
+---
+
+## B3: 说明生成与工具调用模块
+### 环境配置
+1. 代码路径：`/root/siton-pub/assignment_B/agent/code/b3_tool_layer.py`
+
+### 输入格式
+个人演示通过JSON文件读取输入，团队演示模式下由B1模块直接调用。
+1. 工具调用消息输入 `ai_message_with_tool_calls.json` 示例：
+```json
+{"role": "assistant",
+ "content": "",
+ "tool_calls": [ {  "id": "call_001",
+"name": "file_reader", 
+"args": {"path": "docs/agent_intro.txt","max_chars": 2000}}]}
+```
+2. 工具配置文件 `tools.yaml`：记录工具的模块路径、功能描述、输入参数等元信息，示例：
+```yaml
+toolsets:
+  basic_tools:
+    - calculator
+tools:
+  calculator:
+    module: skills.calculator
+    function: calculator
+    description: "Calculate a math expression."
+    parameters:
+      expression:
+        type: string
+        description: "The math expression to calculate."
+    required: ["expression"]
+```
+
+### 实训基础要求
+可在现有代码引导下完全实现：
+1. 支持读取 `tools.yaml` 配置文件
+2. 根据指定toolset和tools.yaml加载可用工具，生成模型可识别的 `tools_schema`
+3. `tools_schema` 至少包含工具名称、功能描述、输入输出参数定义
+4. 支持接收B4 LLM生成的`tool_calls`，校验工具名称是否存在、参数是否完整，随后调用B2对应的Skill执行
+5. 支持以JSON格式保存`tools_schema`和工具调用运行记录
+
+### 处理流程
+#### tools_schema生成流程
+1. 被B1调用，根据传入的toolset获取工具列表
+2. 读取`tools.yaml`，校验每个工具的可用性，提取名称、描述、参数、必填项等信息，转换为标准工具说明`tools_schema`
+3. 将`tools_schema`返回给B1，同时保存为`tools_schema.json`文件
+
+#### tool_call执行流程
+1. 读取JSON文件，或接收经B1传输的B4 LLM生成的`tool_calls`
+2. 遍历每个`tool_call`，校验工具名是否存在、参数是否符合schema定义
+3. 调用B2对应Skill，捕获执行异常，构造标准化`ToolMessage`
+4. 将`ToolMessage`返回给B1，同时保存`tool_messages.json`和`tool_call_log.jsonl`日志
+
+### 代码运行命令
+1. 创建并激活Python 3.10环境
+```bash
+conda create -n your_env python=3.10 -y
+conda activate your_env 
+```
+2. 安装全部依赖
+```bash
+cd agent
+pip install -r requirements.txt
+```
+3. 执行命令（进入代码目录后运行，参数路径可自定义替换）
+```bash
+cd agent/code
+```
+- 生成tools_schema：
+```bash
+python b3_tool_layer.py --tools_config ../configs/tools.yaml \
+--toolset basic_tools --export_schema --outdir ../outputs/B3_tools
+```
+- 执行tool_calls：
+```bash
+python b3_tool_layer.py --tools_config ../configs/tools.yaml \
+  --toolset basic_tools --tool_calls ../data/messages/ai_message_with_tool_calls.json \
+--execute  --outdir ../outputs/B3_tools
+```
+4. 运行结束后，`/outputs/B3_tools` 目录会生成`tools_schema`文件与工具调用运行记录的JSON文件
+
+### 代码运行图例
+1. **tools_schema示例**：遵循OpenAI函数调用格式，包含`type`、`function`名称、描述、参数类型、必填项、返回值说明等字段。
+2. **ToolMessage示例**：标准化工具返回消息，包含`role: tool`、`tool_call_id`、工具名、调用参数、执行结果、错误信息、耗时、执行状态等字段。
+
+### 实训进阶要求
+需自主学习并修改代码实现：
+1. 支持自动从Python函数源码解析生成`tools_schema`
+2. 支持对可恢复错误（如网络超时）进行有限次自动重试
+3. 支持工具调用结果缓存，相同工具名与参数的调用可复用历史结果
+4. 统计工具调用次数、失败率、平均耗时等指标，需自行构造批量工具调用样例完成统计
+5. 对比不同工具schema描述方式对模型工具调用准确率的影响，需自行构造批量测试样例验证
+> 参考论文：ToolLLM: Facilitating Large Language Models to Master 16000+ Real-world APIs, https://arxiv.org/abs/2307.16789

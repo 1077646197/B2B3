@@ -1,0 +1,5 @@
+name: Agent Demo
+version: 1.0
+author: test
+status: active
+description: A sample key-value file for format conversion testing

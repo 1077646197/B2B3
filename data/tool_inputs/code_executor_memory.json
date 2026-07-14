@@ -1,0 +1,1 @@
+{"code": "x = [0] * (10**9)\nprint(len(x))", "timeout_seconds": 5, "max_memory_mb": 50}

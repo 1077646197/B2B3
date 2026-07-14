@@ -1,0 +1,4 @@
+{
+  "code": "import os\nos.system('rm -rf /')",
+  "timeout_seconds": 5
+}

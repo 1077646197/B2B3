@@ -1,0 +1,1 @@
+{"query": "score", "root_dir": "tables", "file_types": ["csv"], "top_k": 5}

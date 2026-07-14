@@ -1,0 +1,12 @@
+{
+  "tool_calls": [
+    {
+      "id": "call_001",
+      "name": "code_executor",
+      "args": {
+        "code": "print('Hello, Agent!')\nresult = sum(range(10))\nprint(f'Sum: {result}')",
+        "timeout_seconds": 5
+      }
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "path": "docs/nonexistent.txt",
+  "target_format": "markdown",
+  "max_chars": 2000
+}

@@ -1,0 +1,1 @@
+{"code": "x = lambda: None\nprint(x.__globals__)", "timeout_seconds": 5}
